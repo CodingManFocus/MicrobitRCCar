@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Maqueen controller">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#16253a"/>
+      <stop offset="1" stop-color="#070b13"/>
+    </linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5cf0a2"/>
+      <stop offset="1" stop-color="#22b866"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+
+  <!-- 바퀴 -->
+  <rect x="92" y="146" width="52" height="104" rx="26" fill="#243349"/>
+  <rect x="92" y="262" width="52" height="104" rx="26" fill="#243349"/>
+  <rect x="368" y="146" width="52" height="104" rx="26" fill="#243349"/>
+  <rect x="368" y="262" width="52" height="104" rx="26" fill="#243349"/>
+
+  <!-- 차체 -->
+  <rect x="138" y="96" width="236" height="320" rx="72" fill="url(#body)"/>
+
+  <!-- 헤드라이트 -->
+  <rect x="180" y="130" width="44" height="20" rx="10" fill="#eafff4"/>
+  <rect x="288" y="130" width="44" height="20" rx="10" fill="#eafff4"/>
+
+  <!-- 블루투스 표시 -->
+  <g stroke="#08301a" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0.8">
+    <path d="M256 198 L288 228 L224 286"/>
+    <path d="M256 314 L288 284 L224 226"/>
+    <path d="M256 198 L256 314"/>
+  </g>
+</svg>

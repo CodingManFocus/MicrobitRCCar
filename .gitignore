@@ -1,0 +1,16 @@
+# 빌드 산출물 (다시 만들 수 있음)
+firmware/built/
+firmware/pxt_modules/
+firmware/node_modules/
+node_modules/
+
+# 로그 / 임시 파일
+*.log
+*.tmp
+
+# OS / 편집기
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

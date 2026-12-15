@@ -1,0 +1,8 @@
+# 저장소는 LF 로 통일하고, 체크아웃할 때도 LF 를 유지한다.
+* text=auto eol=lf
+
+# 바이너리
+*.hex binary
+*.png binary
+*.jpg binary
+*.ico binary

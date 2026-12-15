@@ -1,0 +1,27 @@
+{
+    "name": "maqueen-ble",
+    "version": "1.0.0",
+    "description": "micro:bit Maqueen BLE controller firmware",
+    "files": [
+        "main.ts"
+    ],
+    "supportedTargets": [
+        "microbit"
+    ],
+    "dependencies": {
+        "core": "*",
+        "bluetooth": "*"
+    },
+    "testDependencies": {},
+    "yotta": {
+        "config": {
+            "microbit-dal": {
+                "bluetooth": {
+                    "open": 1,
+                    "whitelist": 0,
+                    "security_level": "SECURITY_MODE_ENCRYPTION_OPEN_LINK"
+                }
+            }
+        }
+    }
+}

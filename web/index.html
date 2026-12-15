@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0a0f1a">
+<title>Maqueen BLE 컨트롤러</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+  :root {
+    --bg: #0a0f1a;
+    --panel: #121a29;
+    --panel-2: #182236;
+    --line: #263349;
+    --text: #e8eefc;
+    --muted: #8ea0bf;
+    --accent: #33d17a;
+    --accent-dim: #1d7a48;
+    --blue: #4c8dff;
+    --warn: #ffb84d;
+    --danger: #ff5c6c;
+    --radius: 18px;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    margin: 0;
+    height: 100%;
+    overscroll-behavior: none;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Segoe UI",
+                 "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  body {
+    background:
+      radial-gradient(1200px 600px at 50% -10%, #16324a 0%, transparent 60%),
+      radial-gradient(800px 400px at 100% 110%, #1b2a1f 0%, transparent 55%),
+      var(--bg);
+    min-height: 100dvh;
+  }
+
+  .app {
+    max-width: 460px;
+    margin: 0 auto;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: calc(14px + env(safe-area-inset-top)) 16px
+             calc(16px + env(safe-area-inset-bottom));
+  }
+
+  /* ---------- 상단 ---------- */
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 20px;
+    letter-spacing: -0.02em;
+    font-weight: 800;
+  }
+  h1 em {
+    font-style: normal;
+    color: var(--accent);
+    font-weight: 800;
+  }
+
+  .connect {
+    border: 0;
+    border-radius: 999px;
+    padding: 10px 18px;
+    font-size: 14px;
+    font-weight: 700;
+    color: #04220f;
+    background: linear-gradient(180deg, #52e795, var(--accent));
+    box-shadow: 0 6px 18px rgba(51, 209, 122, 0.28);
+    cursor: pointer;
+  }
+  .connect.connected {
+    color: var(--text);
+    background: var(--panel-2);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .connect:active { transform: scale(0.97); }
+  .connect:disabled { opacity: 0.5; }
+
+  .status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--muted);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 9px 12px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .status i {
+    flex: none;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--muted);
+    box-shadow: 0 0 0 3px rgba(142, 160, 191, 0.15);
+  }
+  .status[data-kind="connecting"] i { background: var(--warn); animation: pulse 1s infinite; }
+  .status[data-kind="on"] i { background: var(--accent); box-shadow: 0 0 0 3px rgba(51,209,122,0.18); }
+  .status[data-kind="error"] i { background: var(--danger); }
+  .status[data-kind="error"] { color: #ffc2c8; }
+
+  @keyframes pulse { 50% { opacity: 0.3; } }
+
+  /* ---------- 바퀴 게이지 ---------- */
+  .gauges {
+    display: grid;
+    gap: 8px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 14px 14px 12px;
+  }
+
+  .gauge {
+    display: grid;
+    grid-template-columns: 18px 1fr 46px;
+    align-items: center;
+    gap: 10px;
+  }
+  .gauge label {
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--muted);
+    letter-spacing: 0.06em;
+  }
+  .gauge b {
+    font-variant-numeric: tabular-nums;
+    font-size: 13px;
+    text-align: right;
+    color: var(--muted);
+    font-weight: 700;
+  }
+
+  .track {
+    position: relative;
+    height: 10px;
+    border-radius: 999px;
+    background: #0c1421;
+    box-shadow: inset 0 0 0 1px var(--line);
+    overflow: hidden;
+  }
+  .track::after {
+    content: "";
+    position: absolute;
+    left: 50%; top: 0; bottom: 0;
+    width: 1px;
+    background: rgba(255, 255, 255, 0.14);
+  }
+  .track span {
+    position: absolute;
+    top: 0; bottom: 0;
+    width: 0;
+    border-radius: 999px;
+    transition: width 0.08s linear, left 0.08s linear;
+  }
+
+  /* ---------- 속도 ---------- */
+  .speedrow {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 12px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+  }
+  .speedrow label { font-size: 13px; font-weight: 700; color: var(--muted); }
+  .speedrow output {
+    font-size: 13px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    min-width: 42px;
+    text-align: right;
+  }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 26px;
+    background: transparent;
+    cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 999px;
+    background: #0c1421;
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 22px; height: 22px;
+    margin-top: -8px;
+    border-radius: 50%;
+    background: linear-gradient(180deg, #ffffff, #cfe0ff);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  }
+  input[type="range"]::-moz-range-track {
+    height: 6px;
+    border-radius: 999px;
+    background: #0c1421;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 22px; height: 22px; border: 0;
+    border-radius: 50%;
+    background: #fff;
+  }
+
+  /* ---------- D-pad ---------- */
+  .pad {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(3, 1fr);
+    gap: 10px;
+    aspect-ratio: 1 / 1;
+    width: min(100%, 360px, 46dvh);
+    margin: auto;
+  }
+
+  .key {
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    background: linear-gradient(180deg, var(--panel-2), var(--panel));
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    font-family: inherit;
+    cursor: pointer;
+    touch-action: none;
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.28);
+    transition: transform 0.06s, background 0.06s, box-shadow 0.06s;
+  }
+  .key .glyph { font-size: 26px; line-height: 1; }
+  .key .cap {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+  }
+  .key.on {
+    background: linear-gradient(180deg, #3ee98c, var(--accent));
+    color: #04220f;
+    box-shadow: 0 0 0 3px rgba(51, 209, 122, 0.2), 0 10px 24px rgba(51, 209, 122, 0.25);
+    transform: scale(0.97);
+  }
+  .key.on .cap { color: #045a2a; }
+
+  .key.up { grid-area: 1 / 2; }
+  .key.left { grid-area: 2 / 1; }
+  .key.right { grid-area: 2 / 3; }
+  .key.down { grid-area: 3 / 2; }
+
+  .key.stop {
+    grid-area: 2 / 2;
+    border-radius: 50%;
+    border-color: rgba(255, 92, 108, 0.45);
+    background: radial-gradient(circle at 50% 30%, #3a1a22, #201018);
+    color: #ffc2c8;
+    font-size: 15px;
+    font-weight: 800;
+  }
+  .key.stop.on,
+  .key.stop:active {
+    background: radial-gradient(circle at 50% 30%, #ff7180, var(--danger));
+    color: #2a0308;
+  }
+
+  /* ---------- 하단 ---------- */
+  .hint {
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--muted);
+    text-align: center;
+  }
+  .hint b { color: #c9d6ef; }
+
+  .log {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11px;
+    line-height: 1.6;
+    color: var(--muted);
+    background: rgba(10, 15, 26, 0.6);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 8px 10px;
+    min-height: 44px;
+    max-height: 76px;
+    overflow: hidden;
+  }
+  .log:empty::before { content: "로그"; opacity: 0.5; }
+  .log div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .log div:first-child { color: #b9c8e4; }
+
+  @media (min-height: 780px) {
+    .pad { max-width: 400px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="bar">
+    <h1>Maqueen <em>BLE</em></h1>
+    <button id="connectBtn" class="connect">연결</button>
+  </div>
+
+  <div id="status" class="status" data-kind="idle">
+    <i></i><span id="statusText">연결되지 않음</span>
+  </div>
+
+  <div class="gauges">
+    <div class="gauge">
+      <label>L</label>
+      <div class="track"><span id="barL"></span></div>
+      <b id="valL">0</b>
+    </div>
+    <div class="gauge">
+      <label>R</label>
+      <div class="track"><span id="barR"></span></div>
+      <b id="valR">0</b>
+    </div>
+  </div>
+
+  <div class="speedrow">
+    <label for="speed">속도</label>
+    <input id="speed" type="range" min="20" max="100" step="5" value="75">
+    <output id="speedOut">75%</output>
+  </div>
+
+  <div class="pad">
+    <button class="key up" data-key="w" aria-label="앞으로">
+      <span class="glyph">▲</span><span class="cap">W</span>
+    </button>
+    <button class="key left" data-key="a" aria-label="왼쪽 회전">
+      <span class="glyph">◀</span><span class="cap">A</span>
+    </button>
+    <button class="key stop" id="stopBtn" aria-label="정지">정지</button>
+    <button class="key right" data-key="d" aria-label="오른쪽 회전">
+      <span class="glyph">▶</span><span class="cap">D</span>
+    </button>
+    <button class="key down" data-key="s" aria-label="뒤로">
+      <span class="glyph">▼</span><span class="cap">S</span>
+    </button>
+  </div>
+
+  <div class="hint">
+    컴퓨터: <b>W A S D</b> / 방향키 &nbsp;·&nbsp; 휴대폰: 버튼 터치<br>
+    <b>A · D</b> 는 제자리 회전, <b>W+A</b> 처럼 같이 누르면 대각선 주행
+  </div>
+
+  <div class="log" id="log"></div>
+
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ---------------------------------------------------------------------
+   *  Bluetooth UART (Nordic UART Service)
+   * ------------------------------------------------------------------- */
+  // micro:bit 의 UART 는 일반 Nordic UART 와 방향이 반대입니다.
+  //   0003 = 명령을 받는 쪽 (컨트롤러 → micro:bit, write)
+  //   0002 = 응답을 보내는 쪽 (micro:bit → 컨트롤러, indicate)
+  const NUS_SERVICE = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+  const NUS_RX = '6e400003-b5a3-f393-e0a9-e50e24dcca9e'; // 컨트롤러 → micro:bit (write)
+  const NUS_TX = '6e400002-b5a3-f393-e0a9-e50e24dcca9e'; // micro:bit → 컨트롤러 (indicate)
+
+  const $ = function (id) { return document.getElementById(id); };
+
+  const statusEl = $('status');
+  const statusText = $('statusText');
+  const connectBtn = $('connectBtn');
+  const speedEl = $('speed');
+  const speedOut = $('speedOut');
+  const barL = $('barL');
+  const barR = $('barR');
+  const valL = $('valL');
+  const valR = $('valR');
+  const logEl = $('log');
+
+  let device = null;
+  let rxChar = null;
+  let connected = false;
+  let rxBuffer = '';
+  let writeMode = null;      // 성공한 쓰기 방식 기억 ('wnr' | 'wr' | 'legacy')
+  let lastWriteErrorAt = 0;
+  let lastSentAt = 0;
+  let lastPayload = '';
+
+  /* ---------------------------------------------------------------------
+   *  입력 상태
+   * ------------------------------------------------------------------- */
+  const hold = { w: 0, a: 0, s: 0, d: 0 };
+  const keyButtons = {};
+
+  document.querySelectorAll('[data-key]').forEach(function (btn) {
+    keyButtons[btn.dataset.key] = btn;
+  });
+
+  function mark(key, on) {
+    const btn = keyButtons[key];
+    if (btn) btn.classList.toggle('on', on);
+  }
+
+  function press(key) {
+    if (!(key in hold)) return;
+    hold[key] += 1;
+    if (hold[key] === 1) {
+      mark(key, true);
+      if (navigator.vibrate) { try { navigator.vibrate(8); } catch (e) {} }
+      pump(true);
+    }
+  }
+
+  function release(key) {
+    if (!(key in hold) || hold[key] === 0) return;
+    hold[key] -= 1;
+    if (hold[key] === 0) {
+      mark(key, false);
+      pump(true);
+      // 정지 명령이 유실될 수 있으므로 한 번 더 보냄
+      setTimeout(function () { pump(true); }, 150);
+    }
+  }
+
+  function releaseAll() {
+    Object.keys(hold).forEach(function (key) {
+      hold[key] = 0;
+      mark(key, false);
+    });
+    pump(true);
+    setTimeout(function () { pump(true); }, 150);
+  }
+
+  /* ---------------------------------------------------------------------
+   *  조향 계산
+   *    W/S      : 앞 / 뒤  (양 바퀴 같은 방향)
+   *    A/D      : 제자리 회전 (양 바퀴 반대 방향)
+   *    W+A 등   : 대각선 (안쪽 바퀴를 느리게)
+   * ------------------------------------------------------------------- */
+  function clamp(v) {
+    return Math.max(-100, Math.min(100, Math.round(v)));
+  }
+
+  function computeSpeeds() {
+    const base = Number(speedEl.value);
+    const forward = (hold.w > 0 ? 1 : 0) - (hold.s > 0 ? 1 : 0);
+    const turn = (hold.d > 0 ? 1 : 0) - (hold.a > 0 ? 1 : 0);
+
+    let left = 0;
+    let right = 0;
+
+    if (forward !== 0 && turn !== 0) {
+      // 대각선: 바깥 바퀴는 그대로, 안쪽 바퀴는 35% (최소 25)
+      const inner = Math.max(25, Math.round(base * 0.35));
+      if (turn > 0) {          // 오른쪽으로 꺾으며 전/후진
+        left = forward * base;
+        right = forward * inner;
+      } else {                 // 왼쪽으로 꺾으며 전/후진
+        left = forward * inner;
+        right = forward * base;
+      }
+    } else if (forward !== 0) {
+      left = forward * base;
+      right = forward * base;
+    } else if (turn !== 0) {
+      // 제자리 회전: 양 바퀴 반대. 저속에서도 돌도록 최소 60
+      const pivot = Math.max(60, base);
+      left = turn * pivot;
+      right = -turn * pivot;
+    }
+
+    return [clamp(left), clamp(right)];
+  }
+
+  function paintBar(el, value) {
+    const width = Math.min(100, Math.abs(value)) / 2;
+    el.style.width = width + '%';
+    el.style.left = (value >= 0 ? 50 : 50 - width) + '%';
+    el.style.background = value > 0
+      ? 'linear-gradient(90deg, #1d7a48, #33d17a)'
+      : 'linear-gradient(90deg, #ffb84d, #ff8a3d)';
+  }
+
+  function renderGauges(left, right) {
+    valL.textContent = String(left);
+    valR.textContent = String(right);
+    paintBar(barL, left);
+    paintBar(barR, right);
+  }
+
+  /* ---------------------------------------------------------------------
+   *  전송 (GATT 작업은 반드시 순서대로)
+   * ------------------------------------------------------------------- */
+  // 한 번 쓰기. 실패하면 다른 방식으로도 시도하고, 성공한 방식을 기억해 둠
+  async function writeBytes(data) {
+    if (!rxChar) throw new Error('연결되지 않았습니다');
+    const props = rxChar.properties || {};
+    const modes = writeMode ? [writeMode] : ['wnr', 'wr', 'legacy'];
+    let lastError = null;
+
+    for (let i = 0; i < modes.length; i++) {
+      const mode = modes[i];
+      if (mode === 'wnr' && (!props.writeWithoutResponse || typeof rxChar.writeValueWithoutResponse !== 'function')) continue;
+      if (mode === 'wr' && (!props.write || typeof rxChar.writeValueWithResponse !== 'function')) continue;
+      try {
+        if (mode === 'wnr') await rxChar.writeValueWithoutResponse(data);
+        else if (mode === 'wr') await rxChar.writeValueWithResponse(data);
+        else await rxChar.writeValue(data);
+        if (writeMode !== mode) {
+          writeMode = mode;
+          log('쓰기 방식: ' + (mode === 'wnr' ? '응답 없이' : mode === 'wr' ? '응답 받기' : '기본'));
+        }
+        return;
+      } catch (err) {
+        lastError = err;
+      }
+    }
+
+    throw lastError || new Error('쓰기 가능한 특성이 아닙니다');
+  }
+
+  // 최신 명령만 보낸다. (밀린 옛 명령이 늦게 도착해 차가 더 가는 것을 방지)
+  let writing = false;
+  let queuedText = null;
+
+  function sendText(text) {
+    queuedText = text;
+    flushWrites();
+  }
+
+  function flushWrites() {
+    if (writing || queuedText === null || !rxChar) return;
+    const text = queuedText;
+    queuedText = null;
+    writing = true;
+    writeBytes(new TextEncoder().encode(text))
+      .catch(function (err) {
+        const now = performance.now();
+        if (now - lastWriteErrorAt > 2000) {
+          lastWriteErrorAt = now;
+          log('전송 실패: ' + (err && err.message ? err.message : err));
+          const hint = hintFor(err);
+          if (hint) log(hint);
+        }
+      })
+      .then(function () {
+        writing = false;
+        flushWrites();
+      });
+  }
+
+  function pump(force) {
+    const speeds = computeSpeeds();
+    const left = speeds[0];
+    const right = speeds[1];
+    renderGauges(left, right);
+
+    if (!connected || !rxChar) return;
+
+    const payload = 'M,' + left + ',' + right + '\n';
+    const now = performance.now();
+    const moving = left !== 0 || right !== 0;
+
+    // 키를 떼는 순간(정지)과 키 입력 직후에는 지연 없이 보낸다
+    const urgent = force || (!moving && payload !== lastPayload);
+    const minGap = urgent ? 0 : (moving ? 80 : 600);
+
+    if (now - lastSentAt < minGap) return;
+    if (!moving && !urgent && payload === lastPayload) return;
+
+    lastSentAt = now;
+    lastPayload = payload;
+    sendText(payload);
+  }
+
+  setInterval(function () { pump(false); }, 40);
+
+  /* ---------------------------------------------------------------------
+   *  상태 / 로그
+   * ------------------------------------------------------------------- */
+  function setStatus(kind, text) {
+    statusEl.dataset.kind = kind;
+    statusText.textContent = text;
+  }
+
+  function log(message) {
+    const line = document.createElement('div');
+    line.textContent = message;
+    logEl.prepend(line);
+    while (logEl.children.length > 4) {
+      logEl.lastChild.remove();
+    }
+  }
+
+  /* ---------------------------------------------------------------------
+   *  연결 / 해제
+   * ------------------------------------------------------------------- */
+  function onNotify(event) {
+    const value = event.target.value;
+    let text = '';
+    for (let i = 0; i < value.byteLength; i++) {
+      text += String.fromCharCode(value.getUint8(i));
+    }
+    rxBuffer += text;
+    const lines = rxBuffer.split('\n');
+    rxBuffer = lines.pop();
+    lines.forEach(function (line) {
+      const t = line.trim();
+      if (t) log('← ' + t);
+    });
+  }
+
+  function onDisconnected() {
+    connected = false;
+    rxChar = null;
+    writeMode = null;
+    queuedText = null;
+    writing = false;
+    connectBtn.textContent = '연결';
+    connectBtn.classList.remove('connected');
+    setStatus('idle', '연결이 끊어졌습니다');
+    releaseAll();
+    releaseWakeLock();
+    log('연결 끊김');
+  }
+
+  // 어떤 단계에서 실패했는지 오류 메시지에 단계 이름을 붙임
+  async function step(name, action) {
+    try {
+      return await action();
+    } catch (err) {
+      const wrapped = new Error('[' + name + '] ' + (err && err.message ? err.message : err));
+      wrapped.name = err && err.name;
+      throw wrapped;
+    }
+  }
+
+  // 특성이 어떤 동작을 지원하는지 글자로 표시 (예: write,notify)
+  function propText(characteristic) {
+    const p = characteristic.properties;
+    const flags = [];
+    if (p.read) flags.push('read');
+    if (p.write) flags.push('write');
+    if (p.writeWithoutResponse) flags.push('writeNoResp');
+    if (p.notify) flags.push('notify');
+    if (p.indicate) flags.push('indicate');
+    return flags.length ? flags.join(',') : 'none';
+  }
+
+  // 오류 종류에 따른 힌트. 윈도우는 Chrome이 자동으로 페어링하지 않아 권한 오류가 자주 남
+  function hintFor(err) {
+    const text = ((err && err.message) || '') + ' ' + ((err && err.name) || '');
+    if (/not permitted|not supported|not paired|insufficient|not authorized|access denied/i.test(text)) {
+      return '윈도우에서는 브라우저가 자동으로 페어링하지 않습니다. 설정 > Bluetooth 및 디바이스 > 장치 추가에서 micro:bit 를 먼저 페어링한 뒤 다시 연결하세요.';
+    }
+    return '';
+  }
+
+  // 첫 시도가 끊기는 경우가 있어 한 번 더 시도
+  async function openGatt() {
+    let lastError = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const server = await step('블루투스 연결', function () { return device.gatt.connect(); });
+        const service = await step('UART 서비스 찾기', function () { return server.getPrimaryService(NUS_SERVICE); });
+        const rx = await step('송신 특성 찾기', function () { return service.getCharacteristic(NUS_RX); });
+        const tx = await step('수신 특성 찾기', function () { return service.getCharacteristic(NUS_TX); });
+        return { server: server, rx: rx, tx: tx };
+      } catch (err) {
+        lastError = err;
+        if (attempt === 1) break;
+        try { if (device.gatt.connected) device.gatt.disconnect(); } catch (e) {}
+        await new Promise(function (resolve) { setTimeout(resolve, 400); });
+      }
+    }
+    throw lastError;
+  }
+
+  /* 휴대폰 화면이 꺼지지 않게 */
+  let wakeLock = null;
+
+  async function keepScreenOn() {
+    try {
+      if ('wakeLock' in navigator && !wakeLock) {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', function () { wakeLock = null; });
+      }
+    } catch (e) { /* 무시 */ }
+  }
+
+  function releaseWakeLock() {
+    if (wakeLock) {
+      try { wakeLock.release(); } catch (e) {}
+      wakeLock = null;
+    }
+  }
+
+  async function connect() {
+    if (!navigator.bluetooth) {
+      setStatus('error', '이 브라우저는 Web Bluetooth를 지원하지 않습니다');
+      log('Chrome(안드로이드/PC) 또는 Edge에서 열어주세요. iOS는 Bluefy 브라우저 필요');
+      return;
+    }
+
+    connectBtn.disabled = true;
+    setStatus('connecting', 'micro:bit 찾는 중…');
+
+    try {
+      device = await navigator.bluetooth.requestDevice({
+        filters: [
+          { namePrefix: 'BBC micro:bit' },
+          { namePrefix: 'micro:bit' },
+          { services: [NUS_SERVICE] }
+        ],
+        optionalServices: [NUS_SERVICE]
+      });
+
+      device.addEventListener('gattserverdisconnected', onDisconnected);
+
+      setStatus('connecting', '연결 중…');
+      writeMode = null;
+      const gatt = await openGatt();
+      rxChar = gatt.rx;
+      log('송신 특성: ' + propText(gatt.rx) + ' / 수신 특성: ' + propText(gatt.tx));
+
+      // 알림(TX)은 로그 확인용이므로 실패해도 조종은 계속 가능
+      try {
+        gatt.tx.addEventListener('characteristicvaluechanged', onNotify);
+        await step('알림 켜기', function () { return gatt.tx.startNotifications(); });
+      } catch (err) {
+        log('알림을 켜지 못했습니다 (조종은 계속 가능): ' + (err && err.message ? err.message : err));
+      }
+
+      if (!device.gatt.connected) {
+        throw new Error('연결 도중에 끊어졌습니다');
+      }
+
+      // 실제로 명령이 전달되는지 확인. 여기서 권한 오류가 나면 원인을 바로 알 수 있음
+      await step('명령 보내기', function () {
+        return writeBytes(new TextEncoder().encode('P\n'));
+      });
+
+      connected = true;
+      keepScreenOn();
+      connectBtn.textContent = '해제';
+      connectBtn.classList.add('connected');
+      setStatus('on', (device.name || 'micro:bit') + ' 연결됨');
+      log('연결됨: ' + (device.name || 'micro:bit'));
+      lastPayload = '';
+      pump(true);
+    } catch (err) {
+      const message = err && err.message ? err.message : String(err);
+      if (err && err.name === 'NotFoundError') {
+        setStatus('error', '기기를 선택하지 않았습니다');
+        log('목록에 micro:bit가 없으면: 전원을 껐다 켠 뒤 다시 시도하세요 (최신 펌웨어 필요)');
+      } else {
+        setStatus('error', '연결 실패: ' + message);
+        log('연결 실패: ' + message);
+        const hint = hintFor(err);
+        if (hint) log(hint);
+      }
+      // 연결이 남아 있으면 micro:bit 가 다른 기기에 보이지 않으므로 반드시 끊음
+      try {
+        if (device && device.gatt && device.gatt.connected) device.gatt.disconnect();
+      } catch (e) {}
+      rxChar = null;
+      connected = false;
+      queuedText = null;
+      writing = false;
+      connectBtn.textContent = '연결';
+      connectBtn.classList.remove('connected');
+    } finally {
+      connectBtn.disabled = false;
+    }
+  }
+
+  function disconnect() {
+    releaseAll();
+    if (device && device.gatt && device.gatt.connected) {
+      device.gatt.disconnect();
+    }
+    onDisconnected();
+  }
+
+  connectBtn.addEventListener('click', function () {
+    if (connected) disconnect();
+    else connect();
+  });
+
+  /* ---------------------------------------------------------------------
+   *  터치 버튼
+   * ------------------------------------------------------------------- */
+  Object.keys(keyButtons).forEach(function (key) {
+    const btn = keyButtons[key];
+
+    btn.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      try { btn.setPointerCapture(e.pointerId); } catch (err) {}
+      press(key);
+    });
+
+    function end(e) {
+      if (e) e.preventDefault();
+      release(key);
+    }
+
+    btn.addEventListener('pointerup', end);
+    btn.addEventListener('pointercancel', end);
+    btn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  });
+
+  $('stopBtn').addEventListener('pointerdown', function (e) {
+    e.preventDefault();
+    releaseAll();
+    if (connected) sendText('S\n');
+  });
+
+  /* ---------------------------------------------------------------------
+   *  키보드
+   * ------------------------------------------------------------------- */
+  const KEYMAP = {
+    w: 'w', a: 'a', s: 's', d: 'd',
+    arrowup: 'w', arrowleft: 'a', arrowdown: 's', arrowright: 'd'
+  };
+
+  window.addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const key = KEYMAP[e.key.toLowerCase()];
+    if (!key) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    press(key);
+  });
+
+  window.addEventListener('keyup', function (e) {
+    const key = KEYMAP[e.key.toLowerCase()];
+    if (!key) return;
+    e.preventDefault();
+    release(key);
+  });
+
+  window.addEventListener('blur', releaseAll);
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) {
+      releaseAll();
+    } else if (connected) {
+      keepScreenOn();
+    }
+  });
+
+  /* ---------------------------------------------------------------------
+   *  시작
+   * ------------------------------------------------------------------- */
+  speedEl.addEventListener('input', function () {
+    speedOut.textContent = speedEl.value + '%';
+    pump(true);
+  });
+
+  if (!window.isSecureContext) {
+    setStatus('error', '보안 연결(https/localhost)이 아닙니다');
+    log('Web Bluetooth는 https 또는 http://localhost 에서만 동작합니다');
+  } else if (!navigator.bluetooth) {
+    setStatus('error', 'Web Bluetooth 미지원 브라우저');
+    log('Chrome(안드로이드/PC) · Edge · Bluefy(iOS) 를 사용하세요');
+  } else {
+    log('연결을 누르고 micro:bit 를 선택하세요');
+  }
+})();
+</script>
+</body>
+</html>

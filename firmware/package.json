@@ -1,0 +1,15 @@
+{
+    "name": "maqueen-ble-firmware",
+    "version": "1.0.0",
+    "private": true,
+    "description": "micro:bit Maqueen BLE controller firmware (MakeCode project)",
+    "scripts": {
+        "build": "mkc build",
+        "deploy": "mkc -d",
+        "sim": "mkc serve",
+        "clean": "mkc clean"
+    },
+    "devDependencies": {
+        "makecode": "^1.3.6"
+    }
+}
